@@ -1,97 +1,51 @@
-# Testing Conventions
+# Verification
 
-Repo-specific setup, local services, credentials, fixtures, and sample assets
-belong in the consuming repo's docs. This file holds the testing conventions
-that are useful across repos.
+Use the consuming repository's commands and environment. Choose checks by the
+changed behavior and risk. A routine documentation or config edit does not need
+a new test or verification helper solely to complete a workflow.
 
-## Avoid Tautological Tests
+## Behavior evidence
 
-Do not write tautological tests: assertions that pass by construction even when
-the production behavior is wrong. Exercise the actual code under test and derive
-expected results independently from the requirement, a known fixture, or a
-trusted reference.
+Exercise the actual implementation and derive expected results independently
+from the requirement, a known fixture or a trusted reference. Identify a plausible
+defect each new test would catch. For a bug, demonstrate the original failure and
+correction when practical; a test that also passes the defective implementation
+does not establish the fix.
 
-Avoid comparing a result with itself, computing expected values with the same
-production logic being tested, copying that logic into the test, or mocking the
-behavior under test and then asserting the mock's configured return value.
-Mocks may isolate dependencies, but assertions must still verify behavior owned
-by the actual code under test.
+Mocks may isolate dependencies, but must not replace the behavior being claimed.
+Observe promised output and durable effects through the real caller boundary
+where feasible. Name boundaries that a substitute omits. Reuse existing fixtures
+when suitable, keep generated data disposable, and retain useful failure output.
 
-Before keeping a test, identify a plausible defect it would catch. For regression
-tests, use the observed failure as that defect and demonstrate a failure before
-the fix when practical. Prefer observable outputs and effects over assertions
-that merely restate implementation details.
+Add a smoke or integration check when unit tests leave a consequential gap.
+Existing project drivers come first. If a new helper is warranted, consult
+[verification profiles](skills/agent-docs-loop/references/verification-profiles.md).
+Setup failure is incomplete verification, not a successful skip.
 
-## Regression Tests
+## Prepared runs
 
-Regression tests should reproduce the observed failure as directly as possible.
-Run a new regression before implementation when practical and retain the actual
-failure output. Then verify the correction and relevant existing behavior. A
-test that also passes the defective implementation does not establish the fix.
+Map each observable acceptance condition to the declared test or smoke command
+that checks it. A compile/type check supports a build/type claim, not runtime
+behavior or design quality. Keep necessity, simplicity and requirement coverage
+in the task/review prose; do not attach them to an unrelated green command.
 
-Prefer:
+The runner executes final declared checks once. Earlier focused tests support
+development; rerun broad checks only after changes or unresolved evidence warrant
+it. Keep generated output in owned or documented ignored locations so checks do
+not mutate the source being verified.
 
-- existing repo fixtures/assets
-- the same helper/function path used by production
-- assertions on the specific bad output that caused the bug
-- the narrowest command that exercises the changed behavior
+Verification status covers command outcomes, scope and artifact checks. It does
+not establish that the task chose the right requirements or that a reviewer was
+independent. Report those judgments and any unexecuted operational checks
+separately. Source/task changes invalidate affected evidence.
 
-Avoid:
+## Workflow changes
 
-- generated test data when a committed fixture can reproduce the issue
-- broad mocks that skip the failing subsystem
-- asserting implementation details unless the behavior cannot be observed otherwise
-- widening a test command to an expensive suite when a focused command would
-  verify the task
+For substantial workflow changes, use realistic requests in isolated fixtures.
+Inspect actual actions and artifacts, including cases needing no runner or new
+implementation. Existing runner tests validate mechanics, not agent judgment.
+Use matched behavioral trials before claiming efficiency or quality gains; the
+sibling agent-skills evaluation tooling is optional.
 
-## Smoke Tests
-
-Smoke coverage is optional in the simplified runner. Add `smoke_command` to a
-task when unit/regression tests are not enough to prove the user-facing or
-integration behavior.
-
-Good smoke commands:
-
-- run against realistic local setup or a documented dev endpoint
-- cover the main happy path and at least one important unhappy path when cheap
-- exit non-zero on failure
-- allow callers to override fixture paths and ports through environment vars
-- avoid hardcoded secrets
-
-Keep smoke setup in the command itself or in repo-owned scripts such as
-`scripts/smoke-*.sh`. The runner only executes the command and records the
-result.
-
-## Acceptance Evidence
-
-Map every required observable condition to a declared test or smoke command in
-task frontmatter. Assert literal user/caller results, including durable effects
-when promised. The runner executes the final commands; earlier focused checks
-are developmental evidence rather than a reason to repeat a full suite twice.
-
-Review approval and passing command records apply to their recorded task and
-code snapshot. Re-review when that snapshot changes. A schema-valid artifact,
-compilation, a filename, or a model's summary is not proof of behavior.
-
-## Workflow Evaluations
-
-Exercise skills with organic requests in isolated repositories and hold expected
-outcomes away from the acting agent. Inspect actual artifacts and actions. Include
-cases where a skill should abstain, reuse current evidence or report uncertainty.
-Record both failures and successes; distinguish tooling unit tests from real
-agent trials. Compare repeated matched trials before making performance claims.
-The shared evaluation runner lives in the sibling agent-skills repository's
-evals directory; it is optional development tooling, not a production dependency.
-
-## Fixtures And Sample Assets
-
-When a smoke or regression test needs a real asset such as media, a payload, or
-a database fixture, default to one already committed to the repo. Let callers
-override the path with an environment variable when practical.
-
-Do not commit copyrighted material solely to satisfy tests.
-
-## Secrets
-
-Ask the user for API keys. Never hardcode, commit, or persist them in run
-artifacts or task docs.
+Never retain secrets in fixtures or run artifacts, or commit copyrighted material
+solely for a test. Preserve pre-existing outputs and clean up only owned resources.

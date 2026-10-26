@@ -109,46 +109,20 @@ def install_codex_skills(
     if not skills:
         raise SystemExit(f"No skills found in {source}")
 
-    installs: list[SkillInstall] = []
     if not dry_run:
         destination.mkdir(parents=True, exist_ok=True)
 
-    for name, skill_source in skills.items():
-        skill_dest = destination / name
-        status = "installed"
-        if skill_dest.exists() or skill_dest.is_symlink():
-            if not force:
-                installs.append(
-                    SkillInstall(
-                        agent="codex",
-                        name=name,
-                        source=skill_source,
-                        destination=skill_dest,
-                        status="skipped-existing",
-                    )
-                )
-                continue
-            status = "replaced"
-            if not dry_run:
-                _remove_destination(skill_dest)
-
-        if dry_run:
-            status = "would-replace" if (skill_dest.exists() or skill_dest.is_symlink()) and force else "would-install"
-        else:
-            shutil.copytree(skill_source, skill_dest)
-            _write_installation_metadata(skill_dest, name)
-
-        installs.append(
-            SkillInstall(
-                agent="codex",
-                name=name,
-                source=skill_source,
-                destination=skill_dest,
-                status=status,
-            )
+    return [
+        _copy_skill(
+            agent="codex",
+            name=name,
+            source=skill_source,
+            destination=destination / name,
+            force=force,
+            dry_run=dry_run,
         )
-
-    return installs
+        for name, skill_source in skills.items()
+    ]
 
 
 def install_claude_assets(

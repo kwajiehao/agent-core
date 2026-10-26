@@ -144,6 +144,7 @@ class VerificationResult:
         return {
             "schema_version": 2,
             "status": self.status,
+            "status_scope": "declared_checks_only",
             "gates": [gate.to_json() for gate in self.gates],
             "commands": [command.to_json() for command in self.commands],
             "binding": self.binding,
@@ -1192,20 +1193,14 @@ def _task_template(
             "",
             "## Task",
             "",
-            "Describe the change the agent should make.",
+            "Describe the change: current path, missing behavior and chosen approach.",
+            "Explain why any new interface or shared abstraction is needed.",
             "",
-            "## Acceptance",
+            "## Review judgment",
             "",
-            "1. Describe the observable behavior that must be true.",
-            "2. `test_commands` pass.",
-            "3. `smoke_command` passes, if defined.",
-            "4. Required coordination artifacts pass, if `coordination.mode` is "
-            "`review` or `delegated`.",
-            "",
-            "## Handoff",
-            "",
-            "Commands run, failures seen, next hypothesis, and partial progress "
-            "when stopping before completion.",
+            "Assess necessity, requirement coverage and operational fit here or in",
+            "the reviewer artifact. Observable command checks belong in frontmatter;",
+            "do not use an unrelated passing command to certify these judgments.",
             "",
         ]
     )
@@ -1298,179 +1293,92 @@ def _prompt(context: RunContext) -> str:
     base = [sys.executable, str(Path(__file__).with_name("run_task.py").resolve()),
             str(task.path), "--repo-root", str(task.repo_root)]
     verify_command = shlex.join([*base, "--verify-only", "--run-dir", str(context.run_dir)])
-    review_command = shlex.join([*base, "--record-review", "--run-dir", str(context.run_dir)])
     acceptance = "\n".join(f"- {item.condition}: `{item.command}`" + (f"; evidence: `{item.evidence}`" if item.evidence else "") for item in task.acceptance)
-    return f"""# Agent Task: {task.id} {task.title}
-
-Read the task doc and listed context, then make the smallest correct change.
-
-## Task Doc
-
-{task.path}
-
-Immutable prepared copy: {context.run_dir / 'task.snapshot.md'}
-
-Do not revise the task contract during execution. An intentional scope change
-requires an explicitly revised task and a new prepared run; preserve the old run.
-
-## Read First
-
-{_bullet(read_first)}
-
-Read relevant durable memory and the local skill index. Follow indexed skills
-when they apply; do not load unrelated history.
-
-## Allowed Paths
-
-{_bullet(task.allowed_paths)}
-
-## Required Test Commands
-
-{_bullet(task.test_commands)}
-
-## Optional Smoke Command
-
-{task.smoke_command or "None"}
-
-## Acceptance Evidence
-
-{acceptance}
-
-The runner records whether each mapped command passes and hashes optional
-evidence files. These gates do not prove requirements beyond the declared checks.
-
-## Coordination
-
-{_coordination_prompt(task)}
-
-## Session Handoff
-
-Keep durable notes in:
-
-{context.run_dir / "handoff.md"}
-
-If using subagents, keep their briefs and findings in:
-
-{context.run_dir / "subagents"}
-
-## Simplify And Review
-
-Inspect the patch for unnecessary complexity and duplication. Use the client's
-native simplify action when useful and available; no external CLI or model is
-required. Include resulting edits in the required review.
-
-After a reviewer inspects the final patch and writes `subagents/reviewer.md`,
-bind that artifact to the current task and code (required for review/delegated):
+    review = ""
+    if task.coordination.mode != "solo":
+        review_command = shlex.join([*base, "--record-review", "--run-dir", str(context.run_dir)])
+        review = f"""
+The independent reviewer inspects the full final delta, existing alternative and
+behavior evidence. Challenge necessity, operational fit and what the checks prove.
+Record findings and `Verdict: approve` in `subagents/reviewer.md`, then seal:
 
 ```bash
 {review_command}
 ```
 
-This records artifact freshness; it cannot prove reviewer independence. Any
-subsequent code or reviewer-artifact changes require fresh review and recording.
+The seal binds task, code and review freshness; it does not prove independence.
+Changed source or review artifacts require fresh review and recording.
+"""
+    return f"""# Agent Task: {task.id} {task.title}
 
-## Verification
+## Task and context
 
-Use focused regression commands for red/green work. The final runner executes
-declared test and smoke commands, so do not duplicate a complete verification
-run immediately beforehand. After editing and required review, run:
+Task: {task.path}
+Prepared copy: {context.run_dir / 'task.snapshot.md'}
+
+Read the task and relevant context below. Follow applicable indexed skills;
+avoid loading unrelated history. Preserve user constraints. Intentional contract
+changes require a revised task and new prepared run, retaining earlier evidence.
+
+{_bullet(read_first)}
+
+## Scope and checks
+
+Allowed paths:
+{_bullet(task.allowed_paths)}
+
+Required commands:
+{_bullet(task.test_commands)}
+
+Smoke command: {task.smoke_command or "None"}
+
+Acceptance command mappings:
+{acceptance}
+
+Passing status covers declared commands, scope and evidence checks only.
+Necessity, requirement coverage and operational fit remain review judgments;
+do not label them proved by a type check or an unrelated green command.
+
+## Implement and review
+
+Trace the existing path and missing behavior before adding machinery. Make the
+smallest sound change and inspect the complete final diff. Walk one realistic
+operation across affected components, including relevant identity, permissions,
+state and failure handling. Check description claims against the final diff
+and inspect the rendered PR when available.
+
+{_coordination_prompt(task)}
+{review}
+## Verify and hand off
+
+Use focused checks during development. Run final declared checks once:
 
 ```bash
 {verify_command}
 ```
+
+Read command outcomes and gates; report unexecuted checks separately.
+Keep decisions, failures, evidence, next steps and owned resources in
+{context.run_dir / "handoff.md"}.
 """
 
 
 def _subagents_readme(context: RunContext) -> str:
     task = context.task
-    return f"""# Subagents: {context.task.id} {context.task.title}
+    if task.coordination.mode == "solo":
+        return "# Subagent records\n\nSolo run; no subagent artifacts are required.\n"
+    return f"""# Subagent records: {task.id}
 
-Coordination mode: `{task.coordination.mode}`
+{_coordination_prompt(task)}
 
-Required artifacts:
+Keep each role's brief, owned paths, inspected diff/artifacts, findings and actual
+check results in its required file. The maker implements assigned paths.
+The reviewer reports evidence without editing source by default and challenges
+necessity, operational fit and what the checks prove. Review the full final delta,
+not only the changes since the latest run baseline.
 
-{_required_artifact_bullets(task.coordination.mode)}
-
-Use this directory only when a subagent is actually helpful or required by the
-task's coordination mode.
-
-The coordinator owns the run: it reads the task contract, invokes required
-subagents, integrates accepted findings, runs the task commands, and runs final
-verification. The runner remains the deterministic verifier.
-
-When invoking a role, include the role characterization from the task metadata
-as the first part of the brief. The characterization should describe the
-relevant experience for this task, such as the domain, system type, scale,
-language, or review specialty.
-
-## Maker
-
-The maker implements a bounded change inside assigned paths. The maker does not
-decide final acceptance.
-
-Characterization:
-
-{_block_or_placeholder(task.coordination.maker_characterization)}
-
-Use `maker.md` for delegated maker work:
-
-```md
-# Maker Brief
-
-Characterization: <copy the task-specific maker characterization>
-Task:
-Allowed paths:
-Files owned:
-Required tests:
-
-# Maker Result
-
-Files changed:
-Commands run:
-Notes:
-```
-
-## Reviewer
-
-The reviewer independently reviews the diff, tests, and artifacts. The reviewer
-does not edit by default; it reports findings with evidence.
-
-Characterization:
-
-{_block_or_placeholder(task.coordination.reviewer_characterization)}
-
-Use `reviewer.md` for required or optional review work:
-
-```md
-# Reviewer Brief
-
-Characterization: <copy the task-specific reviewer characterization>
-Task:
-Diff/artifacts reviewed:
-Focus areas:
-
-# Reviewer Findings
-
-- Severity:
-  File:
-  Issue:
-  Evidence:
-  Recommendation:
-
-Verdict: approve | changes_requested
-```
-
-Each file should contain:
-
-- the brief given to the subagent
-- files or artifacts it reviewed
-- findings, commands, and evidence
-- recommended next action
-
-For `review` and `delegated` modes, final verification requires
-`subagents/reviewer.md` to contain an exact `Verdict: approve` line. The
-coordinator owns final decisions and summarizes accepted findings back into
-`../handoff.md`.
+Use an exact `Verdict: approve` or `Verdict: changes_requested` line in reviewer.md.
+The coordinator owns integration, review sealing, final verification and handoff.
 """
 
 
@@ -1527,7 +1435,7 @@ def _coordination_prompt(task: TaskSpec) -> str:
                 "",
                 "Maker characterization:",
                 "",
-                _block_or_placeholder(task.coordination.maker_characterization),
+                task.coordination.maker_characterization,
             ]
         )
     if task.coordination.reviewer_characterization:
@@ -1536,7 +1444,7 @@ def _coordination_prompt(task: TaskSpec) -> str:
                 "",
                 "Reviewer characterization:",
                 "",
-                _block_or_placeholder(task.coordination.reviewer_characterization),
+                task.coordination.reviewer_characterization,
             ]
         )
     if task.coordination.mode == "review":
@@ -1574,12 +1482,6 @@ def _required_artifact_bullets(mode: CoordinationMode) -> str:
     if not artifacts:
         return "- None"
     return "\n".join(f"- `subagents/{artifact}`" for artifact in artifacts)
-
-
-def _block_or_placeholder(value: str | None) -> str:
-    if not value:
-        return "> Not required by this coordination mode."
-    return f"> {value}"
 
 
 def _bullet(items: list[str]) -> str:

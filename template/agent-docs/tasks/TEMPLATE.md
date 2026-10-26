@@ -25,17 +25,11 @@ acceptance:
 
 ## Task
 
-<What should change?>
+<Current path, concrete missing behavior and chosen change. Explain why any new
+interface or shared abstraction is needed. Retain user constraints.>
 
-## Acceptance
+## Review judgment
 
-1. <Observable condition>
-2. `test_commands` pass.
-3. `smoke_command` passes, if defined.
-4. Required coordination artifacts pass, if `coordination.mode` is `review` or
-   `delegated`.
-
-## Handoff
-
-<Commands run, failures seen, next hypothesis, and partial progress when
-stopping before completion.>
+<Necessity, requirement coverage, operational fit and remaining gaps. Keep these
+judgments separate from command-backed acceptance. Update the run's handoff for
+decisions, failures, evidence and next steps.>

@@ -219,6 +219,42 @@ def test_acceptance_maps_conditions_to_command_results(tmp_path: Path) -> None:
     assert acceptance.details["conditions"][0]["passed"] is True
 
 
+@pytest.mark.parametrize(
+    ("command", "status", "exit_code"),
+    [("true", "passed", 0), ("test -f src/result.txt", "failed", 1)],
+)
+def test_verification_reports_command_scope_and_preserves_old_resume_records(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str],
+    command: str, status: str, exit_code: int,
+) -> None:
+    task = make_task(tmp_path, command=command)
+    task.path.write_text(task.path.read_text().replace(
+        "The declared behavior check succeeds", "src/result.txt exists after the command",
+    ))
+    task = runner.load_task(task.path, tmp_path)
+    run = runner.prepare_run(task, tmp_path)
+
+    assert runner.main([
+        str(task.path), "--repo-root", str(tmp_path), "--verify-only",
+        "--run-dir", str(run.run_dir),
+    ]) == exit_code
+    emitted = json.loads(capsys.readouterr().out)
+    retained = json.loads((run.run_dir / "verification.json").read_text())
+    assert emitted == retained
+    assert retained["status"] == status
+    assert retained["status_scope"] == "declared_checks_only"
+    # A passing unrelated command cannot establish the prose requirement.
+    assert not (tmp_path / "src/result.txt").exists()
+
+    # Older v2 records lack the informational label; their freshness semantics
+    # must remain compatible rather than requiring a new run just for metadata.
+    retained.pop("status_scope")
+    (run.run_dir / "verification.json").write_text(json.dumps(retained))
+    resumed = runner.discover_resume(tmp_path)
+    assert resumed.verification_status == status
+    assert resumed.action == ("completed_context" if status == "passed" else "resume")
+
+
 def test_missing_acceptance_mapping_fails_prepare(tmp_path: Path) -> None:
     task = make_task(tmp_path)
     import yaml

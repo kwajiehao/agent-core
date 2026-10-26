@@ -506,8 +506,8 @@ def test_prepare_run_writes_single_prompt_and_run_json(tmp_path: Path) -> None:
     assert "handoff.md" in prompt
     assert "subagents" in prompt
     assert "Mode: `solo`" in prompt
-    assert "no external CLI or model" in prompt
-    assert "--record-review" in prompt
+    assert "--record-review" not in prompt
+    assert "subagents/reviewer.md" not in prompt
 
 
 def test_prepare_run_writes_delegated_role_characterizations(tmp_path: Path) -> None:
@@ -529,6 +529,7 @@ def test_prepare_run_writes_delegated_role_characterizations(tmp_path: Path) -> 
     subagents_readme = (run.run_dir / "subagents" / "README.md").read_text(
         encoding="utf-8"
     )
+    assert "--record-review" in prompt
     assert "Mode: `delegated`" in prompt
     assert "`subagents/maker.md`" in prompt
     assert "Staff Python engineer with deep CLI runner experience." in subagents_readme

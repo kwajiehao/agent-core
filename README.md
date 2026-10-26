@@ -1,8 +1,8 @@
 # Agent Core
 
 A repository-independent task runner for coding agents. It prepares durable
-context and verifies declared behavior, scope, evidence freshness and command
-outcomes. The coordinator chooses designs, invokes agents and owns completion.
+context and checks declared command outcomes, scope and evidence freshness.
+The coordinator chooses designs, invokes agents and owns completion.
 
 ## Use
 
@@ -19,13 +19,14 @@ Ask your coding agent:
 
     Use agent-docs-loop for /path/to/repository. Fix <specific behavior>.
 
-A clear authorized request starts discovery and task creation without a routine
+For routine narrow changes, work directly with project checks and a concise
+handoff. Use prepared runs when risk or durable resumption justifies them, or
+when explicitly requested. A clear authorized request needs no routine
 confirmation gate. A repository-only invocation recovers prior context. Explicit
 new work takes precedence over unrelated unfinished tasks. Assessment and
 explanation requests stay read-only.
 
-Read [WORKFLOW.md](WORKFLOW.md) for execution and
-[the skill](skills/agent-docs-loop/SKILL.md) for the detailed agent procedure.
+Use [the skill](skills/agent-docs-loop/SKILL.md) for the agent procedure.
 [CODING.md](CODING.md) and [TESTING.md](TESTING.md) hold cross-repository conventions.
 
 ## Environment
@@ -72,8 +73,10 @@ Required fields are id, title, allowed_paths, nonempty test_commands and
 acceptance mappings for v2 execution. Each acceptance command must be one of the
 declared test commands or the optional smoke_command. A mapping may additionally
 name an evidence file produced by its command; verification retains its identity.
-Conditions describe observable behavior. Mapping an unrelated green command does
-not establish that behavior; task author/reviewer judgment remains necessary.
+Conditions describe observable behavior. Record today's path, the missing
+behavior and why any new interface is needed in the Task section. Keep necessity,
+simplicity and operational fit in task/review prose rather than mapping them to
+an unrelated green command.
 
 coordination defaults to solo. review requires reviewer characterization and an
 approved, sealed subagents/reviewer.md. delegated additionally requires maker
@@ -85,7 +88,7 @@ independent agent execution.
 Relative task and run paths resolve against `--repo-root`, not the caller's
 working directory. Absolute paths remain supported.
 
-Create a task, then replace its Task and Acceptance placeholders before preparation:
+For a managed run, create a task and replace its Task placeholder before preparation:
 
     python loop/run_task.py --repo-root /path/to/repository --new-task search-pagination --title 'Preserve next-page results' --allowed-path 'src/search/**' --allowed-path 'tests/search/**' --test-command 'python -m pytest tests/search/test_pagination.py' --acceptance-condition 'Next page returns remaining items without duplicates.' --acceptance-command 'python -m pytest tests/search/test_pagination.py' --coordination-mode review --reviewer-characterization 'Independent search-platform reviewer'
 
@@ -133,9 +136,11 @@ delta, not work that occurred before it.
 A new prepared run supersedes older attempts for the same task in discovery;
 their artifacts remain intact. Other unfinished tasks retain their precedence.
 
-The runner proves mapped declared checks, not exhaustive product correctness or
-reviewer independence. The coordinator must ensure acceptance covers the user's
-full request and that the commands observe the intended behavior.
+Verification JSON labels its status with `status_scope: declared_checks_only`.
+Existing status, gate and binding fields retain their meaning. A pass establishes
+command outcomes and artifact/scope checks, not requirement coverage, design
+necessity, operational fit or reviewer independence. The coordinator must assess
+those judgments separately and disclose unexecuted operational checks.
 
 ## Durable context
 
